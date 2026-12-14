@@ -1,4 +1,4 @@
-const CACHE = "service-log-v2";
+const CACHE = "service-log-v4";
 const ASSETS = [
   "./index.html",
   "./manifest.json",
@@ -48,3 +48,4 @@ self.addEventListener("fetch", e => {
     }).catch(() => hit))
   );
 });
+//（注：内容由AI生成）
