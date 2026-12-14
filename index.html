@@ -37,6 +37,7 @@ h1{font-size:30px;font-weight:700;letter-spacing:-0.5px;}
 .row-label{flex:none;font-weight:400;font-size:16px;}
 .row-body{flex:1;display:flex;gap:8px;align-items:center;min-width:0;}
 .row-body input[type="date"]{flex:1;min-width:0;width:auto;}
+.row-body .btn-text{flex:none;white-space:nowrap;padding:8px 6px;}
 input,select,textarea{width:100%;border:1px solid var(--ios-sep);border-radius:9px;padding:9px 11px;font-size:16px;background:#fff;color:var(--ios-text);font-family:inherit;}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ios-blue);}
 textarea{min-height:84px;resize:vertical;line-height:1.45;}
@@ -64,6 +65,17 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
 .stat-k{font-size:12px;color:var(--ios-secondary);margin-bottom:4px;}
 .stat-v{font-size:26px;font-weight:600;letter-spacing:-1px;}
 .muted{color:var(--ios-secondary);font-size:14px;}
+.combo{position:relative;}
+.combo-list{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#fff;border-radius:12px;
+  box-shadow:0 8px 28px rgba(0,0,0,.14);max-height:244px;overflow:auto;z-index:30;display:none;
+  border:0.5px solid var(--ios-sep);}
+.combo-list.on{display:block;}
+.combo-item{padding:11px 14px;border-bottom:0.5px solid var(--ios-sep);cursor:pointer;}
+.combo-item:last-child{border-bottom:none;}
+.combo-item:active{background:#f2f2f7;}
+.combo-name{font-size:15px;font-weight:500;}
+.combo-sub{font-size:12px;color:var(--ios-secondary);margin-top:2px;}
+.combo-empty{padding:14px;color:var(--ios-secondary);font-size:14px;text-align:center;}
 .small{font-size:12px;color:var(--ios-secondary);line-height:1.5;padding:8px 4px;}
 </style>
 </head>
@@ -86,9 +98,12 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
   <!-- ===== 新建记录 ===== -->
   <div id="pageRecord" class="page">
     <div class="card">
-      <div class="row">
-        <label class="row-label">客户</label>
-        <div class="row-body"><select id="recCustomer"></select></div>
+      <div class="row" style="display:block">
+        <div class="muted" style="font-size:13px;margin-bottom:7px">客户</div>
+        <div class="combo">
+          <input id="recCustomerInput" placeholder="输入客户名或项目号，点选下方结果" autocomplete="off">
+          <div class="combo-list" id="recCustomerList"></div>
+        </div>
       </div>
       <div class="row" style="display:block;padding:10px 16px">
         <div id="recCustInfo" class="muted" style="font-size:13px">选择客户后显示项目号与设备</div>
@@ -99,7 +114,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
       </div>
       <div class="row">
         <label class="row-label">服务类型</label>
-        <div class="flex-row">
+        <div class="flex-row" style="flex:1;justify-content:flex-start">
           <label style="font-size:15px"><input type="radio" name="st" value="demo" checked> demo</label>
           <label style="font-size:15px"><input type="radio" name="st" value="培训"> 培训</label>
           <label style="font-size:15px"><input type="radio" name="st" value="售后"> 售后</label>
@@ -126,8 +141,11 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
       </div>
       <div class="row">
         <label class="row-label">客户</label>
-        <div class="row-body">
-          <input id="searchCustInput" list="custOptions" placeholder="输入客户名 / 项目号，可模糊">
+        <div class="row-body" style="position:relative">
+          <div class="combo" style="flex:1;min-width:0">
+            <input id="searchCustInput" placeholder="输入客户名 / 项目号，自动出下拉" autocomplete="off">
+            <div class="combo-list" id="searchCustList"></div>
+          </div>
           <button class="btn btn-text btn-sm" id="qCust">查询</button>
         </div>
       </div>
@@ -171,8 +189,11 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
     <div class="card" style="margin-top:14px">
       <div class="row">
         <label class="row-label">客户</label>
-        <div class="row-body">
-          <input id="expSingleCustInput" list="custOptions" placeholder="输入客户名 / 项目号，可模糊">
+        <div class="row-body" style="position:relative">
+          <div class="combo" style="flex:1;min-width:0">
+            <input id="expSingleCustInput" placeholder="输入客户名 / 项目号，自动出下拉" autocomplete="off">
+            <div class="combo-list" id="expSingleCustList"></div>
+          </div>
         </div>
       </div>
       <div class="row">
@@ -191,8 +212,6 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
     <div class="small">按客户导出的是该客户全部历史记录，不受上方区间限制。数据存在本机浏览器，请定期备份 JSON。</div>
   </div>
 </div>
-
-<datalist id="custOptions"></datalist>
 
 <!-- 底部标签栏 -->
 <div class="tab-bar">
@@ -276,7 +295,7 @@ document.querySelectorAll(".tab-item").forEach(tab=>{
     document.getElementById("pageTitle").innerText=titles[t];
     window.scrollTo({top:0});
     if(t==="pageCustomer") renderCustomerList();
-    if(t==="pageRecord") fillRecCustomerSelect();
+    if(t==="pageRecord"){document.getElementById("recCustInfo")&&showRecCustInfo(null);}
     if(t==="pageSummary") refreshSummary();
   };
 });
@@ -476,26 +495,79 @@ document.getElementById("sheet").onclick=e=>{
 };
 
 /* ============ 记录 ============ */
-async function fillRecCustomerSelect(){
-  const sel=document.getElementById("recCustomer");
-  const custs=await getAll("customers");
-  const keep=sel.value;
-  sel.innerHTML='<option value="">请选择客户</option>'+
-    custs.map(c=>`<option value="${c.id}">${esc(c.name)}${c.projectNo?"　"+esc(c.projectNo):""}</option>`).join("");
-  if(keep&&custs.some(c=>c.id===keep)) sel.value=keep;
-  updateRecCustInfo();
+/* ===== 客户模糊下拉组件 ===== */
+async function matchCustomers(keyword){
+  const cs=await getAll("customers");
+  const k=(keyword||"").trim().toLowerCase();
+  if(!k) return cs;
+  return cs.filter(c=>
+    (c.name||"").toLowerCase().includes(k)||
+    (c.projectNo||"").toLowerCase().includes(k)||
+    (c.location||"").toLowerCase().includes(k)||
+    (c.deviceTypes||[]).join("、").toLowerCase().includes(k)
+  );
 }
-async function updateRecCustInfo(){
-  const id=document.getElementById("recCustomer").value;
+function renderComboList(listEl,list,onPick){
+  if(!list.length){
+    listEl.innerHTML='<div class="combo-empty">没有匹配的客户</div>';
+    listEl.classList.add("on");
+    return;
+  }
+  listEl.innerHTML=list.map(c=>`
+    <div class="combo-item" data-id="${c.id}">
+      <div class="combo-name">${esc(c.name)}</div>
+      <div class="combo-sub">${esc(c.projectNo||"无项目号")}${c.location?" · "+esc(c.location):""}${(c.deviceTypes||[]).length?" · "+esc(c.deviceTypes.join("、")):""}</div>
+    </div>`).join("");
+  listEl.classList.add("on");
+  listEl.querySelectorAll(".combo-item").forEach(el=>{
+    el.onclick=()=>{
+      const c=list.find(x=>x.id===el.dataset.id);
+      listEl.classList.remove("on");
+      onPick(c);
+    };
+  });
+}
+function bindCombo(inputId,listId,onPick){
+  const input=document.getElementById(inputId);
+  const listEl=document.getElementById(listId);
+  if(!input||!listEl) return;
+  let picking=false;
+  const open=async()=>{
+    const list=await matchCustomers(input.value);
+    renderComboList(listEl,list,c=>{
+      input.value=c.name;
+      input.dataset.cid=c.id;
+      onPick&&onPick(c);
+    });
+  };
+  input.addEventListener("focus",open);
+  input.addEventListener("input",()=>{input.dataset.cid="";open();});
+  input.addEventListener("keydown",e=>{
+    if(e.key==="Enter"){
+      e.preventDefault();
+      if(listEl.classList.contains("on")){
+        const first=listEl.querySelector(".combo-item");
+        if(first) first.click();
+      }
+    }
+    if(e.key==="Escape") listEl.classList.remove("on");
+  });
+  document.addEventListener("click",e=>{
+    if(!input.contains(e.target)&&!listEl.contains(e.target)) listEl.classList.remove("on");
+  });
+}
+async function refreshCustOptions(){ /* 兼容保留，无需操作 */ }
+
+/* 记录页当前选中的客户 */
+let recCustomerId="";
+function showRecCustInfo(c){
   const box=document.getElementById("recCustInfo");
-  if(!id){box.textContent="选择客户后显示项目号与设备";return;}
-  const c=(await getAll("customers")).find(x=>x.id===id);
-  if(!c){box.textContent="";return;}
+  if(!c){box.textContent="选择客户后显示项目号与设备";return;}
   box.innerHTML=`项目号：${esc(c.projectNo||"—")}　地点：${esc(c.location||"—")}<br>设备：${esc((c.deviceTypes||[]).join("、")||"—")}`;
 }
 
 async function saveRecord(){
-  const cid=document.getElementById("recCustomer").value;
+  const cid=recCustomerId;
   const dt=document.getElementById("recDate").value;
   const st=document.querySelector('input[name="st"]:checked')?.value;
   const remark=document.getElementById("recRemark").value.trim();
@@ -518,10 +590,11 @@ async function saveRecord(){
 
   /* 保存后清空表单，方便连续录入 */
   document.getElementById("recRemark").value="";
-  document.getElementById("recCustomer").value="";
+  recCustomerId="";
+  document.getElementById("recCustomerInput").value="";
   document.getElementById("recDate").value=todayStr();
   document.querySelectorAll('input[name="st"]').forEach(r=>{r.checked=(r.value==="demo");});
-  updateRecCustInfo();
+  showRecCustInfo(null);
   window.scrollTo({top:0});
   toast("已保存");
 }
@@ -781,23 +854,16 @@ function importAll(){
   inp.click();
 }
 
-/* 客户下拉候选（供模糊输入用） */
-async function refreshCustOptions(){
-  const custs=await getAll("customers");
-  document.getElementById("custOptions").innerHTML=
-    custs.map(c=>`<option value="${esc(c.name)}">${esc(c.projectNo||"")}</option>`).join("");
-}
 
 /* ============ 事件绑定 ============ */
 document.getElementById("btnAddCustomer").onclick=()=>showCustomerForm();
 document.getElementById("btnManageType").onclick=()=>showTypeManage();
 document.getElementById("btnExportCustomer").onclick=exportCustomerList;
 document.getElementById("btnSaveRecord").onclick=saveRecord;
-document.getElementById("recCustomer").onchange=updateRecCustInfo;
 document.getElementById("qDate").onclick=searchByDate;
 document.getElementById("qCust").onclick=searchByCust;
 document.getElementById("qKey").onclick=searchByKey;
-document.getElementById("searchCustInput").addEventListener("keydown",e=>{if(e.key==="Enter")searchByCust();});
+document.getElementById("searchCustInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchByCust();}});
 document.getElementById("searchKey").addEventListener("keydown",e=>{if(e.key==="Enter")searchByKey();});
 document.getElementById("sWeek").onclick=setWeek;
 document.getElementById("sMonth").onclick=setMonth;
@@ -805,7 +871,7 @@ document.getElementById("expText").onclick=exportRangeText;
 document.getElementById("expCsv").onclick=exportRangeCsv;
 document.getElementById("expSingleText").onclick=()=>expCustExport("txt");
 document.getElementById("expSingleCsv").onclick=()=>expCustExport("csv");
-document.getElementById("expSingleCustInput").addEventListener("keydown",e=>{if(e.key==="Enter")expCustExport("txt");});
+
 document.getElementById("backupJson").onclick=backupAll;
 document.getElementById("importJson").onclick=importAll;
 
@@ -813,9 +879,11 @@ document.getElementById("importJson").onclick=importAll;
 (async function init(){
   await openDB();
   await initTypes();
-  await refreshCustOptions();
   renderCustomerList();
-  await fillRecCustomerSelect();
+  showRecCustInfo(null);
+  bindCombo("recCustomerInput","recCustomerList",c=>{recCustomerId=c.id;showRecCustInfo(c);});
+  bindCombo("searchCustInput","searchCustList",()=>{searchByCust();});
+  bindCombo("expSingleCustInput","expSingleCustList",null);
   document.getElementById("recDate").value=todayStr();
   document.getElementById("searchDate").value=todayStr();
   setWeek();
