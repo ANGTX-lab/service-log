@@ -213,7 +213,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
       </div>
     </div>
     <div class="small">按客户导出的是该客户全部历史记录，不受上方区间限制。数据存在本机浏览器，请定期备份 JSON。</div>
-    <div class="small" style="text-align:center;opacity:.6" id="verInfo">版本 v1.4</div>
+    <div class="small" style="text-align:center;opacity:.6" id="verInfo">版本 v1.4.1</div>
   </div>
 </div>
 
@@ -770,11 +770,10 @@ async function exportRangeText(){
   const n=t=>list.filter(r=>r.serviceType===t).length;
   const s=document.getElementById("sStart").value, e=document.getElementById("sEnd").value;
   let t="客户服务记录汇总\n";
-  t+=`区间：${s} 至 ${e}\n导出时间：${todayStr()}\n总次数：${list.length}　demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}\n`;
+  t+=`区间：${s} 至 ${e}\n总次数：${list.length}　demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}\n`;
   t+="\n---- 明细 ----\n";
   list.forEach((r,i)=>{
-    t+=`${i+1}. ${r.serviceDate}　${r.customerName}${r.projectNo?"（"+r.projectNo+"）":""}　${r.serviceType}\n`;
-    if((r.deviceTypes||[]).length) t+=`   设备：${r.deviceTypes.join("、")}\n`;
+    t+=`${i+1}. ${r.customerName}${r.projectNo?"（"+r.projectNo+"）":""}　${r.serviceType}\n`;
     if(r.remark) t+=`   备注：${r.remark.replace(/\n/g," ")}\n`;
   });
   downloadText(`汇总_${s}_至_${e}.txt`,t);
@@ -784,7 +783,7 @@ async function exportRangeCsv(){
   const list=rangeRecords(all);
   if(!list.length){alert("该区间没有记录");return;}
   const s=document.getElementById("sStart").value,e=document.getElementById("sEnd").value;
-  downloadCsv(`汇总_${s}_至_${e}.csv`,[["日期","客户名称","项目号","设备类型","服务类型","备注"],...list.map(recRow)]);
+  downloadCsv(`汇总_${s}_至_${e}.csv`,[["客户名称","项目号","服务类型","备注"],...list.map(r=>[r.customerName,r.projectNo,r.serviceType,r.remark])]);
 }
 
 /* 按客户导出（模糊输入） */
@@ -800,7 +799,7 @@ async function expCustExport(kind){
   if(kind==="txt"){
     let t=`客户服务档案 · ${c.name}\n`;
     t+=`项目号：${c.projectNo||"—"}　设备：${(c.deviceTypes||[]).join("、")||"—"}\n`;
-    t+=`地点：${c.location||"—"}\n导出时间：${todayStr()}　记录总数：${list.length}\n`;
+    t+=`地点：${c.location||"—"}\n记录总数：${list.length}\n`;
     t+=`demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}\n\n---- 服务记录 ----\n`;
     list.forEach((r,i)=>{
       t+=`${i+1}. ${r.serviceDate}　${r.serviceType}\n`;
@@ -816,7 +815,7 @@ async function exportCustomerList(){
   const custs=await getAll("customers");
   const recs=await getAll("records");
   if(!custs.length){alert("还没有客户");return;}
-  let t="客户信息清单\n导出时间："+todayStr()+"\n\n";
+  let t="客户信息清单\n\n";
   custs.forEach((c,i)=>{
     const list=recs.filter(r=>r.customerId===c.id);
     const n=ty=>list.filter(r=>r.serviceType===ty).length;
@@ -832,8 +831,7 @@ async function backupAll(){
   const payload={
     app:"服务台账",
     schemaVersion:3,
-    appVersion:"1.4",
-    exportedAt:new Date().toISOString(),
+    appVersion:"1.4.1",
     customers:await getAll("customers"),
     records:await getAll("records"),
     deviceTypes:await getAll("deviceTypes")
