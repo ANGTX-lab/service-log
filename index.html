@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>服务台账</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{
+  --ios-bg:#f2f2f7;
+  --ios-card:#ffffff;
+  --ios-text:#1c1c1e;
+  --ios-secondary:#8e8e93;
+  --ios-blue:#007aff;
+  --ios-purple:#af52de;
+  --ios-orange:#ff9500;
+  --ios-red:#ff3b30;
+  --ios-sep:#c6c6c8;
+  --radius:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+body{background:var(--ios-bg);color:var(--ios-text);padding-bottom:88px;}
+header{position:sticky;top:0;background:rgba(242,242,247,0.85);backdrop-filter:saturate(180%) blur(20px);z-index:10;border-bottom:1px solid var(--ios-sep);padding:16px 16px 8px;}
+h1{font-size:32px;font-weight:700;}
+.container{padding:16px;}
+.card{background:var(--ios-card);border-radius:var(--radius);overflow:hidden;margin-bottom:12px;}
+.row{padding:14px 16px;border-bottom:1px solid var(--ios-sep);display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.row:last-child{border-bottom:none;}
+.row-label{flex:1;font-weight:500;}
+input,select,textarea{width:100%;border:1px solid var(--ios-sep);border-radius:8px;padding:10px 12px;font-size:16px;background:#fff;}
+textarea{min-height:80px;resize:vertical;}
+.btn{padding:12px;border-radius:var(--radius);border:none;font-size:16px;font-weight:500;cursor:pointer;}
+.btn-primary{background:var(--ios-blue);color:white;}
+.btn-text{background:transparent;color:var(--ios-blue);}
+.btn-danger{color:var(--ios-red);background:transparent;}
+.tag{display:inline-block;background:#e8f0fe;color:#007aff;border-radius:6px;padding:2px 6px;font-size:12px;margin:2px;}
+.tag-purple{background:#f3e8ff;color:#af52de;}
+.tag-orange{background:#fff3e0;color:#ff9500;}
+.tab-bar{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,0.85);backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--ios-sep);display:flex;height:83px;padding-bottom:20px;}
+.tab-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ios-secondary);font-size:11px;gap:4px;cursor:pointer;}
+.tab-item.active{color:var(--ios-blue);}
+.page{display:none;}
+.page.active{display:block;}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,0.3);z-index:20;display:none;align-items:flex-end;}
+.sheet-content{width:100%;background:var(--ios-bg);border-radius:16px 16px 0 0;padding:16px;max-height:85vh;overflow:auto;}
+.sheet-handle{width:36px;height:5px;background:#d1d1d6;border-radius:3px;margin:0 auto 12px;}
+.flex-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.type-chip{border:1px solid var(--ios-sep);border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer;}
+.type-chip.selected{background:var(--ios-blue);color:white;border-color:var(--ios-blue);}
+.stat-card{background:#fff;border-radius:var(--radius);padding:16px;text-align:center;flex:1;min-width:80px;}
+.grid-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="pageTitle">客户管理</h1>
+</header>
+<div class="container">
+  <!-- 客户管理页 -->
+  <div id="pageCustomer" class="page active">
+    <div class="card">
+      <div class="row">
+        <button class="btn btn-primary" id="btnAddCustomer">新建客户</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-text" id="btnManageType">管理设备类型</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-text" id="btnExportCustomer">导出客户清单</button>
+      </div>
+    </div>
+    <div id="customerList"></div>
+  </div>
+
+  <!-- 新建记录页 -->
+  <div id="pageRecord" class="page">
+    <div class="card">
+      <div class="row"><label class="row-label">客户</label><select id="recCustomer"></select></div>
+      <div class="row"><label class="row-label">日期</label><input type="date" id="recDate"></div>
+      <div class="row">
+        <label class="row-label">服务类型</label>
+        <div class="flex-row">
+          <label><input type="radio" name="st" value="demo"> demo</label>
+          <label><input type="radio" name="st" value="培训"> 培训</label>
+          <label><input type="radio" name="st" value="售后"> 售后</label>
+        </div>
+      </div>
+      <div class="row"><label class="row-label">备注</label><textarea id="recRemark"></textarea></div>
+      <div class="row"><button class="btn btn-primary" id="btnSaveRecord">保存记录</button></div>
+    </div>
+  </div>
+
+  <!-- 检索页 -->
+  <div id="pageSearch" class="page">
+    <div class="card">
+      <div class="row">
+        <label class="row-label">按日期查询</label>
+        <div><input type="date" id="searchDate"><button class="btn btn-text" id="qDate">查询</button></div>
+      </div>
+      <div class="row">
+        <label class="row-label">按客户查询</label>
+        <div><select id="searchCust"><option value="">全部</option></select><button class="btn btn-text" id="qCust">查询</button></div>
+      </div>
+      <div class="row">
+        <label class="row-label">备注关键词</label>
+        <div><input id="searchKey" placeholder="关键词"><button class="btn btn-text" id="qKey">查询</button></div>
+      </div>
+    </div>
+    <div id="searchResult"></div>
+  </div>
+
+  <!-- 汇总导出页 -->
+  <div id="pageSummary" class="page">
+    <div class="card">
+      <div class="row">
+        <label>起止</label>
+        <div class="flex-row">
+          <input type="date" id="sStart">
+          <input type="date" id="sEnd">
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn btn-text" id="sWeek">本周</button>
+        <button class="btn btn-text" id="sMonth">本月</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-text" id="expText">导出文本</button>
+        <button class="btn btn-text" id="expCsv">导出CSV</button>
+      </div>
+      <div class="row">
+        <label>单客户导出</label>
+        <select id="expSingleCust"><option value="">选择客户</option></select>
+      </div>
+      <div class="row">
+        <button class="btn btn-text" id="expSingleText">客户文本</button>
+        <button class="btn btn-text" id="expSingleCsv">客户CSV</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-text" id="backupJson">备份JSON</button>
+        <button class="btn btn-text" id="importJson">导入JSON</button>
+      </div>
+    </div>
+    <div class="grid-row" id="statWrap"></div>
+    <div id="sumPreview"></div>
+  </div>
+</div>
+
+<!-- 底部标签栏 -->
+<div class="tab-bar">
+  <div class="tab-item active" data-target="pageCustomer">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+    <span>客户</span>
+  </div>
+  <div class="tab-item" data-target="pageRecord">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"></path></svg>
+    <span>记录</span>
+  </div>
+  <div class="tab-item" data-target="pageSearch">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
+    <span>检索</span>
+  </div>
+  <div class="tab-item" data-target="pageSummary">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-4"></path></svg>
+    <span>汇总</span>
+  </div>
+</div>
+
+<!-- 弹窗Sheet：客户表单、类型管理 -->
+<div class="sheet" id="sheet">
+  <div class="sheet-content">
+    <div class="sheet-handle"></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<script>
+// ========== DB 封装 ==========
+const DB_NAME = "ServiceLogDB";
+let db;
+function openDB(){
+  return new Promise((res,rej)=>{
+    const req = indexedDB.open(DB_NAME,1);
+    req.onupgradeneeded = e=>{
+      const d = e.target.result;
+      d.createObjectStore("customers",{keyPath:"id"});
+      d.createObjectStore("records",{keyPath:"id"});
+      d.createObjectStore("deviceTypes",{keyPath:"id"});
+    };
+    req.onsuccess = ()=>{db = req.result; res(db);};
+    req.onerror = rej;
+  });
+}
+function tx(storeName,mode="readwrite"){
+  return db.transaction(storeName,mode).objectStore(storeName);
+}
+function genId(){return Date.now().toString(36)+Math.random().toString(36).slice(2);}
+
+async function getAll(storeName){
+  return new Promise(r=>{
+    const arr = [];
+    tx(storeName,"readonly").openCursor().onsuccess = e=>{
+      const cur = e.target.result;
+      if(cur){arr.push(cur.value); cur.continue();}else r(arr);
+    };
+  });
+}
+function put(storeName,obj){return new Promise(r=>tx(storeName).put(obj).onsuccess=()=>r());}
+function del(storeName,id){return new Promise(r=>tx(storeName).delete(id).onsuccess=()=>r());}
+
+async function initTypes(){
+  const ts = await getAll("deviceTypes");
+  if(ts.length===0){
+    const defs = ["3L细胞罐","50L发酵罐","MFC气体流量控制","一次性反应袋系统","生物反应器控制柜","在线分析仪"];
+    for(const t of defs) await put("deviceTypes",{id:genId(),name:t});
+  }
+}
+
+// ========== 视图渲染 ==========
+const titles = {pageCustomer:"客户管理",pageRecord:"新建服务记录",pageSearch:"检索",pageSummary:"汇总导出"};
+document.querySelectorAll(".tab-item").forEach(tab=>{
+  tab.onclick = ()=>{
+    document.querySelectorAll(".tab-item").forEach(i=>i.classList.remove("active"));
+    tab.classList.add("active");
+    const target = tab.dataset.target;
+    document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+    document.getElementById(target).classList.add("active");
+    document.getElementById("pageTitle").innerText = titles[target];
+    if(target==="pageCustomer") renderCustomerList();
+    if(target==="pageRecord") fillCustomerSelect();
+    if(target==="pageSearch") fillCustomerSelect("#searchCust");
+    if(target==="pageSummary") fillCustomerSelect("#expSingleCust");
+  };
+});
+
+async function renderCustomerList(){
+  const custs = await getAll("customers");
+  const recs = await getAll("records");
+  const wrap = document.getElementById("customerList");
+  wrap.innerHTML = "";
+  for(const c of custs){
+    const myRec = recs.filter(r=>r.customerId===c.id);
+    const cnt = myRec.length;
+    const html = `
+    <div class="card">
+      <div class="row">
+        <div style="flex:1">
+          <div style="font-weight:600">${c.name} <span class="tag">${c.projectNo || ""}</span> <span style="color:var(--ios-secondary);font-size:13px">${c.location||""}</span></div>
+          <div style="color:var(--ios-secondary);font-size:14px;margin-top:4px">${(c.deviceTypes||[]).join("、")}</div>
+          <div style="color:var(--ios-secondary);font-size:12px;margin-top:2px">服务记录：${cnt}条</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <button class="btn btn-text edit-cust" data-id="${c.id}">编辑</button>
+          <button class="btn btn-danger del-cust" data-id="${c.id}">删除</button>
+        </div>
+      </div>
+    </div>`;
+    wrap.innerHTML += html;
+  }
+  document.querySelectorAll(".edit-cust").forEach(b=>b.onclick=()=>showCustomerForm(b.dataset.id));
+  document.querySelectorAll(".del-cust").forEach(b=>b.onclick=async()=>{
+    if(confirm("确定删除该客户？服务记录保留")) await del("customers",b.dataset.id); renderCustomerList();
+  });
+}
+
+async function fillCustomerSelect(selId="#recCustomer"){
+  const sel = document.querySelector(selId);
+  const custs = await getAll("customers");
+  sel.innerHTML = "<option value=''>请选择客户</option>";
+  for(const c of custs) sel.innerHTML += `<option value="${c.id}">${c.name} | ${c.projectNo||""}</option>`;
+}
+
+function closeSheet(){document.getElementById("sheet").style.display="none";}
+function openSheet(body){
+  document.getElementById("sheetBody").innerHTML = body;
+  document.getElementById("sheet").style.display="flex";
+}
+
+async function showCustomerForm(editId=null){
+  const types = await getAll("deviceTypes");
+  const cust = editId ? (await getAll("customers")).find(x=>x.id===editId) : null;
+  const selectedTypes = cust?.deviceTypes || [];
+  let chipHtml = "";
+  for(const t of types){
+    const sel = selectedTypes.includes(t.name) ? "selected" : "";
+    chipHtml += `<span class="type-chip ${sel}" data-tname="${t.name}">${t.name}</span>`;
+  }
+  const body = `
+    <div style="margin-bottom:12px"><b>${editId?"编辑客户":"新建客户"}</b></div>
+    <div class="row"><label class="row-label">客户名称</label><input id="cName" value="${cust?.name||""}"></div>
+    <div class="row"><label class="row-label">项目号</label><input id="cProj" value="${cust?.projectNo||""}"></div>
+    <div class="row"><label class="row-label">地点</label><input id="cLoc" value="${cust?.location||""}"></div>
+    <div class="row">
+      <label class="row-label">设备类型（多选）</label>
+      <div class="flex-row" id="chipWrap">${chipHtml}</div>
+    </div>
+    <div class="row">
+      <button class="btn btn-primary" id="saveCust">保存</button>
+      <button class="btn btn-text" onclick="closeSheet()">取消</button>
+    </div>`;
+  openSheet(body);
+  document.querySelectorAll(".type-chip").forEach(chip=>chip.onclick=()=>chip.classList.toggle("selected"));
+  document.getElementById("saveCust").onclick = async ()=>{
+    const name = document.getElementById("cName").value.trim();
+    const proj = document.getElementById("cProj").value.trim();
+    const loc = document.getElementById("cLoc").value.trim();
+    const selected = Array.from(document.querySelectorAll(".type-chip.selected")).map(x=>x.dataset.tname);
+    if(!name){alert("客户名称必填");return;}
+    const obj = {id:cust?.id||genId(), name, projectNo:proj, location:loc, deviceTypes:selected};
+    await put("customers",obj);
+    closeSheet();
+    renderCustomerList();
+  };
+}
+
+async function showTypeManage(){
+  const types = await getAll("deviceTypes");
+  let html = "";
+  for(const t of types){
+    html += `
+    <div class="row">
+      <input class="type-rename" data-id="${t.id}" value="${t.name}">
+      <button class="btn btn-text type-save" data-id="${t.id}">保存</button>
+      <button class="btn btn-danger type-del" data-id="${t.id}">删除</button>
+    </div>`;
+  }
+  const body = `
+    <div style="margin-bottom:12px"><b>设备类型管理</b></div>
+    <div class="row"><input id="newTypeName" placeholder="新增类型"><button class="btn btn-text" id="addType">新增</button></div>
+    ${html}
+    <div class="row"><button class="btn btn-text" onclick="closeSheet()">关闭</button></div>`;
+  openSheet(body);
+
+  // 修复：这里绑定新增按钮
+  const addTypeBtn = document.getElementById("addType");
+  addTypeBtn.onclick = async () => {
+    const n = document.getElementById("newTypeName").value.trim();
+    if(!n) return;
+    await put("deviceTypes",{id:genId(),name:n});
+    showTypeManage();
+  };
+
+  document.querySelectorAll(".type-save").forEach(b=>b.onclick=async ()=>{
+    const id = b.dataset.id;
+    const input = document.querySelector(`.type-rename[data-id="${id}"]`);
+    const newName = input.value.trim();
+    if(!newName) return;
+    const old = types.find(x=>x.id===id).name;
+    const custs = await getAll("customers");
+    for(const c of custs){
+      const arr = c.deviceTypes || [];
+      const idx = arr.indexOf(old);
+      if(idx>=0) arr[idx] = newName;
+      await put("customers",c);
+    }
+    await put("deviceTypes",{id,name:newName});
+    showTypeManage();
+  });
+  document.querySelectorAll(".type-del").forEach(b=>b.onclick=async ()=>{
+    const id = b.dataset.id;
+    const t = types.find(x=>x.id===id);
+    const custs = await getAll("customers");
+    for(const c of custs){
+      c.deviceTypes = (c.deviceTypes||[]).filter(x=>x!==t.name);
+      await put("customers",c);
+    }
+    await del("deviceTypes",id);
+    showTypeManage();
+  });
+}
+
+async function saveRecord(){
+  const cid = document.getElementById("recCustomer").value;
+  const dt = document.getElementById("recDate").value;
+  const st = document.querySelector('input[name="st"]:checked')?.value;
+  const remark = document.getElementById("recRemark").value.trim();
+  if(!cid || !dt || !st){alert("客户、日期、服务类型必填");return;}
+  const cust = (await getAll("customers")).find(x=>x.id===cid);
+  const rec = {id:genId(), customerId:cid, customerName:cust.name, projectNo:cust.projectNo, location:cust.location, deviceTypes:cust.deviceTypes, serviceDate:dt, serviceType:st, remark, createTime:new Date().toISOString()};
+  await put("records",rec);
+  alert("保存成功");
+}
+
+async function searchByDate(){
+  const d = document.getElementById("searchDate").value;
+  const all = await getAll("records");
+  renderSearchResult(all.filter(r=>r.serviceDate === d));
+}
+async function searchByCust(){
+  const cid = document.getElementById("searchCust").value;
+  const all = await getAll("records");
+  renderSearchResult(cid ? all.filter(r=>r.customerId === cid) : all);
+}
+async function searchByKey(){
+  const k = document.getElementById("searchKey").value.trim().toLowerCase();
+  if(!k) return;
+  const all = await getAll("records");
+  renderSearchResult(all.filter(r=>
+    (r.remark||"").toLowerCase().includes(k) ||
+    (r.customerName||"").toLowerCase().includes(k) ||
+    (r.projectNo||"").toLowerCase().includes(k)
+  ));
+}
+function renderSearchResult(list){
+  const wrap = document.getElementById("searchResult");
+  wrap.innerHTML = "";
+  if(list.length===0){wrap.innerHTML = `<div class="card"><div class="row">无匹配记录</div></div>`;return;}
+  for(const r of list.sort((a,b)=>new Date(b.serviceDate)-new Date(a.serviceDate))){
+    wrap.innerHTML += `
+    <div class="card">
+      <div class="row">
+        <div style="flex:1">
+          <div>${r.customerName} <span class="tag">${r.projectNo||""}</span> <span class="tag ${r.serviceType==='培训'?'tag-purple':r.serviceType==='售后'?'tag-orange':''}">${r.serviceType}</span></div>
+          <div style="font-size:13px;color:var(--ios-secondary)">${r.serviceDate}｜${r.remark||"无备注"}</div>
+        </div>
+      </div>
+    </div>`;
+  }
+}
+
+function downloadText(filename,text){
+  const blob = new Blob([text],{type:"text/plain"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename; a.click(); URL.revokeObjectURL(a.href);
+}
+function downloadCsv(filename,rows){
+  const csv = rows.map(r=>r.map(cell=>`"${(cell||"").replace(/"/g,'""')}"`).join(",")).join("\n");
+  downloadText(filename,csv);
+}
+function recToRow(r){return [r.serviceDate, r.customerName, r.projectNo, r.location, (r.deviceTypes||[]).join("、"), r.serviceType, r.remark];}
+
+async function exportRangeText(){
+  const s = document.getElementById("sStart").value;
+  const e = document.getElementById("sEnd").value;
+  const all = await getAll("records");
+  const filtered = all.filter(r=>r.serviceDate >= s && r.serviceDate <= e).sort((a,b)=>new Date(b.serviceDate)-new Date(a.serviceDate));
+  let text = `汇总范围：${s} ~ ${e}\n总记录：${filtered.length}\n`;
+  const stat = {demo:0,培训:0,售后:0};
+  filtered.forEach(r=>stat[r.serviceType]++);
+  text += `demo:${stat.demo} 培训:${stat.培训} 售后:${stat.售后}\n----明细----\n`;
+  filtered.forEach(r=>text += `${r.serviceDate} | ${r.customerName} | ${r.projectNo||""} | ${r.serviceType} | ${r.remark||""}\n`);
+  downloadText("汇总.txt",text);
+}
+async function exportRangeCsv(){
+  const s = document.getElementById("sStart").value;
+  const e = document.getElementById("sEnd").value;
+  const all = await getAll("records");
+  const filtered = all.filter(r=>r.serviceDate >= s && r.serviceDate <= e);
+  const header = ["日期","客户名称","项目号","地点","设备类型","服务类型","备注"];
+  downloadCsv("汇总.csv",[header,...filtered.map(recToRow)]);
+}
+async function exportSingleCustText(){
+  const cid = document.getElementById("expSingleCust").value;
+  if(!cid) return;
+  const cust = (await getAll("customers")).find(x=>x.id===cid);
+  const all = await getAll("records");
+  const list = all.filter(r=>r.customerId===cid).sort((a,b)=>new Date(b.serviceDate)-new Date(a.serviceDate));
+  let text = `客户档案：${cust.name}\n项目号：${cust.projectNo||""}\n地点：${cust.location||""}\n设备：${(cust.deviceTypes||[]).join("、")}\n记录总数：${list.length}\n----明细----\n`;
+  list.forEach(r=>text += `${r.serviceDate} | ${r.serviceType} | ${r.remark||""}\n`);
+  downloadText(`${cust.name}_档案.txt`,text);
+}
+async function exportSingleCustCsv(){
+  const cid = document.getElementById("expSingleCust").value;
+  if(!cid) return;
+  const all = await getAll("records");
+  const list = all.filter(r=>r.customerId===cid);
+  const header = ["日期","客户名称","项目号","地点","设备类型","服务类型","备注"];
+  downloadCsv("客户档案.csv",[header,...list.map(recToRow)]);
+}
+async function exportCustomerList(){
+  const custs = await getAll("customers");
+  const recs = await getAll("records");
+  let text = "客户清单\n";
+  const csvRows = [["客户名称","项目号","地点","设备类型","记录数"]];
+  for(const c of custs){
+    const cnt = recs.filter(r=>r.customerId===c.id).length;
+    text += `${c.name} | ${c.projectNo||""} | ${c.location||""} | ${(c.deviceTypes||[]).join("、")} | ${cnt}条记录\n`;
+    csvRows.push([c.name, c.projectNo, c.location, (c.deviceTypes||[]).join("、"), cnt]);
+  }
+  downloadText("客户清单.txt",text);
+}
+async function backupAll(){
+  const data = {customers:await getAll("customers"), records:await getAll("records"), deviceTypes:await getAll("deviceTypes")};
+  downloadText("service_backup.json",JSON.stringify(data,null,2));
+}
+async function importAll(){
+  const fileText = prompt("粘贴备份JSON文本");
+  if(!fileText) return;
+  try{
+    const d = JSON.parse(fileText);
+    for(const c of d.customers) await put("customers",c);
+    for(const r of d.records) await put("records",r);
+    for(const t of d.deviceTypes) await put("deviceTypes",t);
+    alert("导入完成"); renderCustomerList();
+  }catch(err){alert("导入失败");}
+}
+function setWeek(){
+  const now = new Date();
+  const day = now.getDay();
+  const monday = new Date(now.getTime() - (day===0?6:day-1)*86400000);
+  const sunday = new Date(monday.getTime() + 6*86400000);
+  document.getElementById("sStart").value = monday.toISOString().slice(0,10);
+  document.getElementById("sEnd").value = sunday.toISOString().slice(0,10);
+}
+function setMonth(){
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  const last = new Date(now.getFullYear(), now.getMonth()+1, 0);
+  document.getElementById("sStart").value = first.toISOString().slice(0,10);
+  document.getElementById("sEnd").value = last.toISOString().slice(0,10);
+}
+
+// 绑定顶层按钮
+document.getElementById("btnAddCustomer").onclick = ()=>showCustomerForm();
+document.getElementById("btnManageType").onclick = ()=>showTypeManage();
+document.getElementById("btnExportCustomer").onclick = exportCustomerList;
+document.getElementById("btnSaveRecord").onclick = saveRecord;
+document.getElementById("qDate").onclick = searchByDate;
+document.getElementById("qCust").onclick = searchByCust;
+document.getElementById("qKey").onclick = searchByKey;
+document.getElementById("sWeek").onclick = setWeek;
+document.getElementById("sMonth").onclick = setMonth;
+document.getElementById("expText").onclick = exportRangeText;
+document.getElementById("expCsv").onclick = exportRangeCsv;
+document.getElementById("expSingleText").onclick = exportSingleCustText;
+document.getElementById("expSingleCsv").onclick = exportSingleCustCsv;
+document.getElementById("backupJson").onclick = backupAll;
+document.getElementById("importJson").onclick = importAll;
+
+// 初始化
+(async ()=>{
+  await openDB();
+  await initTypes();
+  renderCustomerList();
+  fillCustomerSelect();
+  const today = new Date().toISOString().slice(0,10);
+  document.getElementById("recDate").value = today;
+  setWeek();
+})();
+</script>
+</body>
+</html>
