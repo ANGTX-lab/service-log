@@ -30,6 +30,10 @@
 body{background:var(--ios-bg);color:var(--ios-text);padding-bottom:calc(96px + env(safe-area-inset-bottom));}
 header{position:sticky;top:0;background:rgba(242,242,247,0.88);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);z-index:10;border-bottom:0.5px solid var(--ios-sep);padding:calc(12px + env(safe-area-inset-top)) 16px 8px;}
 h1{font-size:30px;font-weight:700;letter-spacing:-0.5px;}
+.head-row{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.count-badge{display:none;flex:none;background:#fff;border:0.5px solid var(--ios-sep);color:var(--ios-secondary);font-size:13px;padding:5px 11px;border-radius:12px;white-space:nowrap;}
+.count-badge b{color:var(--ios-text);font-size:17px;font-weight:600;margin-right:2px;}
+.tag-green{background:#e6f9ec;color:#1a8f45;}
 .container{padding:16px;}
 .card{background:var(--ios-card);border-radius:var(--radius);overflow:hidden;margin-bottom:14px;}
 .row{padding:13px 16px;border-bottom:0.5px solid var(--ios-sep);display:flex;align-items:center;justify-content:space-between;gap:10px;}
@@ -81,7 +85,10 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
 </head>
 <body>
 <header>
-  <h1 id="pageTitle">客户管理</h1>
+  <div class="head-row">
+    <h1 id="pageTitle">客户管理</h1>
+    <span class="count-badge" id="custCount"></span>
+  </div>
 </header>
 
 <div class="container">
@@ -110,7 +117,11 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
       </div>
       <div class="row">
         <label class="row-label">日期</label>
-        <div class="row-body"><input type="date" id="recDate"></div>
+        <div class="row-body">
+          <input type="date" id="recDate">
+          <span class="muted" style="flex:none;font-size:14px">至</span>
+          <input type="date" id="recDateEnd">
+        </div>
       </div>
       <div class="row">
         <label class="row-label">服务类型</label>
@@ -118,6 +129,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
           <label style="font-size:15px"><input type="radio" name="st" value="demo" checked> demo</label>
           <label style="font-size:15px"><input type="radio" name="st" value="培训"> 培训</label>
           <label style="font-size:15px"><input type="radio" name="st" value="售后"> 售后</label>
+          <label style="font-size:15px"><input type="radio" name="st" value="交流"> 交流</label>
         </div>
       </div>
       <div class="row" style="display:block">
@@ -213,7 +225,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
       </div>
     </div>
     <div class="small">按客户导出的是该客户全部历史记录，不受上方区间限制。数据存在本机浏览器，请定期备份 JSON。</div>
-    <div class="small" style="text-align:center;opacity:.6" id="verInfo">版本 v1.4.1</div>
+    <div class="small" style="text-align:center;opacity:.6" id="verInfo">版本 v1.4.2</div>
   </div>
 </div>
 
@@ -297,6 +309,7 @@ document.querySelectorAll(".tab-item").forEach(tab=>{
     document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
     document.getElementById(t).classList.add("active");
     document.getElementById("pageTitle").innerText=titles[t];
+    document.getElementById("custCount").style.display=(t==="pageCustomer")?"block":"none";
     window.scrollTo({top:0});
     if(t==="pageCustomer") renderCustomerList();
     if(t==="pageRecord"){document.getElementById("recCustInfo")&&showRecCustInfo(null);}
@@ -308,6 +321,8 @@ document.querySelectorAll(".tab-item").forEach(tab=>{
 async function renderCustomerList(){
   const custs=await getAll("customers");
   const recs=await getAll("records");
+  const badge=document.getElementById("custCount");
+  if(badge) badge.innerHTML=`<b>${custs.length}</b>家客户`;
   const wrap=document.getElementById("customerList");
   wrap.innerHTML="";
   if(custs.length===0){
@@ -570,14 +585,37 @@ function showRecCustInfo(c){
   box.innerHTML=`项目号：${esc(c.projectNo||"—")}　地点：${esc(c.location||"—")}<br>设备：${esc((c.deviceTypes||[]).join("、")||"—")}`;
 }
 
+/* 记录实际覆盖的起止日期 */
+function recStart(r){return r.serviceDate||"";}
+function recEnd(r){return r.serviceDateEnd||r.serviceDate||"";}
+function dateLabel(r){
+  const a=recStart(r),b=recEnd(r);
+  return (b&&b!==a)?`${a} ~ ${b}`:a;
+}
+
+function dateRangeList(a,b){
+  if(!a) return [];
+  if(!b) b=a;
+  const st=new Date(a.replace(/-/g,"/"));
+  const en=new Date(b.replace(/-/g,"/"));
+  if(isNaN(st)||isNaN(en)||en<st) return [];
+  const out=[];
+  const cur=new Date(st.getTime());
+  while(cur<=en&&out.length<366){out.push(fmtDate(cur));cur.setDate(cur.getDate()+1);}
+  return out;
+}
+
 async function saveRecord(){
   const cid=recCustomerId;
-  const dt=document.getElementById("recDate").value;
+  const d1=document.getElementById("recDate").value;
+  const d2=document.getElementById("recDateEnd").value;
   const st=document.querySelector('input[name="st"]:checked')?.value;
   const remark=document.getElementById("recRemark").value.trim();
   if(!cid){alert("请选择客户");return;}
-  if(!dt){alert("请选择日期");return;}
+  if(!d1){alert("请选择日期");return;}
   if(!st){alert("请选择服务类型");return;}
+  const dates=dateRangeList(d1,d2);
+  if(!dates.length){alert("结束日期不能早于开始日期");return;}
   const c=(await getAll("customers")).find(x=>x.id===cid);
   await put("records",{
     id:genId(),
@@ -586,21 +624,24 @@ async function saveRecord(){
     projectNo:c?c.projectNo:"",
     location:c?c.location:"",
     deviceTypes:c?(c.deviceTypes||[]):[],
-    serviceDate:dt,
+    serviceDate:dates[0],
+    serviceDateEnd:dates[dates.length-1],
     serviceType:st,
     remark,
     createTime:new Date().toISOString()
   });
 
-  /* 保存后清空表单，方便连续录入 */
+  /* 保存后清空表单 */
   document.getElementById("recRemark").value="";
   recCustomerId="";
   document.getElementById("recCustomerInput").value="";
   document.getElementById("recDate").value=todayStr();
+  document.getElementById("recDateEnd").value="";
   document.querySelectorAll('input[name="st"]').forEach(r=>{r.checked=(r.value==="demo");});
   showRecCustInfo(null);
   window.scrollTo({top:0});
-  toast("已保存");
+  toast(dates.length>1?`已保存（${dates[0]} ~ ${dates[dates.length-1]}）`:"已保存");
+  if(lastSearch) lastSearch();
 }
 
 /* 轻提示 */
@@ -640,14 +681,17 @@ async function resolveCustomer(q){
   )||null;
 }
 
+let lastSearch=null;
 async function searchByDate(){
+  lastSearch=searchByDate;
   const d=document.getElementById("searchDate").value;
   if(!d){alert("请选择日期");return;}
   const all=await getAll("records");
-  renderSearchResult(all.filter(r=>r.serviceDate===d),`${d} 没有服务记录`);
+  renderSearchResult(all.filter(r=>recStart(r)<=d&&d<=recEnd(r)),`${d} 没有服务记录`);
 }
 
 async function searchByCust(){
+  lastSearch=searchByCust;
   const q=document.getElementById("searchCustInput").value;
   const all=await getAll("records");
   const c=await resolveCustomer(q);
@@ -662,6 +706,7 @@ async function searchByCust(){
 }
 
 async function searchByKey(){
+  lastSearch=searchByKey;
   const k=document.getElementById("searchKey").value.trim().toLowerCase();
   if(!k){alert("请输入关键词");return;}
   const all=await getAll("records");
@@ -678,23 +723,97 @@ function renderSearchResult(list,emptyText){
     wrap.innerHTML=`<div class="card"><div class="row"><span class="muted">${emptyText||"无匹配记录"}</span></div></div>`;
     return;
   }
-  list=list.slice().sort((a,b)=>b.serviceDate.localeCompare(a.serviceDate));
-  wrap.innerHTML=`<div class="card"><div class="row"><span class="muted" style="font-size:13px">共 ${list.length} 条</span></div></div>`;
+  list=list.slice().sort((a,b)=>recEnd(b).localeCompare(recEnd(a)));
+  wrap.innerHTML=`<div class="card"><div class="row"><span class="muted" style="font-size:13px">共 ${list.length} 条（点任意记录可修改）</span></div></div>`;
   for(const r of list){
     const div=document.createElement("div");
     div.className="card";
+    div.style.cursor="pointer";
     div.innerHTML=`
       <div class="row" style="display:block">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <span style="font-weight:600">${esc(r.customerName||"（客户已删除）")}</span>
           ${r.projectNo?`<span class="tag">${esc(r.projectNo)}</span>`:""}
-          <span class="tag ${r.serviceType==="培训"?"tag-purple":r.serviceType==="售后"?"tag-orange":""}">${esc(r.serviceType)}</span>
-          <span class="muted" style="margin-left:auto;font-size:13px">${esc(r.serviceDate)}</span>
+          <span class="tag ${typeClass(r.serviceType)}">${esc(r.serviceType)}</span>
+          <span class="muted" style="margin-left:auto;font-size:13px">${esc(dateLabel(r))}</span>
         </div>
         ${r.remark?`<div style="font-size:14px;line-height:1.5;margin-top:6px">${esc(r.remark)}</div>`:""}
       </div>`;
+    div.onclick=()=>showRecordEdit(r.id);
     wrap.appendChild(div);
   }
+}
+
+function typeClass(t){
+  return t==="培训"?"tag-purple":t==="售后"?"tag-orange":t==="交流"?"tag-green":"";
+}
+
+/* ===== 修改记录 ===== */
+async function showRecordEdit(id){
+  const all=await getAll("records");
+  const r=all.find(x=>x.id===id);
+  if(!r) return;
+  const custs=await getAll("customers");
+  const types=["demo","培训","售后","交流"];
+  const cur=r.serviceType||"demo";
+  const opts=custs.map(c=>`<option value="${c.id}" ${c.id===r.customerId?"selected":""}>${esc(c.name)}${c.projectNo?"（"+esc(c.projectNo)+"）":""}</option>`).join("");
+  const body=`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div style="font-weight:600;font-size:17px">修改记录</div>
+      <button class="btn btn-danger btn-sm" id="delRec">删除</button>
+    </div>
+    <div class="card">
+      <div class="row"><label class="row-label">客户</label><div class="row-body">
+        <select id="eCust">${opts||'<option value="">（暂无客户）</option>'}${r.customerId?"":'<option value="" selected>（客户已删除）</option>'}</select>
+      </div></div>
+      <div class="row"><label class="row-label">日期</label><div class="row-body">
+        <input type="date" id="eDate" value="${esc(r.serviceDate)}">
+        <span class="muted" style="flex:none;font-size:14px">至</span>
+        <input type="date" id="eDateEnd" value="${esc(r.serviceDateEnd&&r.serviceDateEnd!==r.serviceDate?r.serviceDateEnd:"")}">
+      </div></div>
+      <div class="row"><label class="row-label">服务类型</label><div class="row-body">
+        <select id="eType">${types.map(t=>`<option ${t===cur?"selected":""}>${t}</option>`).join("")}${types.includes(cur)?"":`<option selected>${esc(cur)}</option>`}</select>
+      </div></div>
+      <div class="row" style="display:block">
+        <div class="muted" style="font-size:13px;margin-bottom:6px">备注 / 问题</div>
+        <textarea id="eRemark">${esc(r.remark||"")}</textarea>
+      </div>
+    </div>
+    <button class="btn btn-primary" id="saveRec">保存修改</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-text" onclick="closeSheet()">取消</button>`;
+  openSheet(body);
+
+  document.getElementById("saveRec").onclick=async()=>{
+    const cid=document.getElementById("eCust").value;
+    const nd=document.getElementById("eDate").value;
+    if(!nd){alert("请选择日期");return;}
+    const c=custs.find(x=>x.id===cid);
+    r.customerId=cid;
+    r.customerName=c?c.name:"";
+    r.projectNo=c?c.projectNo:"";
+    r.location=c?c.location:"";
+    r.deviceTypes=c?(c.deviceTypes||[]):[];
+    const ne=document.getElementById("eDateEnd").value;
+    if(ne&&ne<nd){alert("结束日期不能早于开始日期");return;}
+    r.serviceDate=nd;
+    r.serviceDateEnd=ne||nd;
+    r.serviceType=document.getElementById("eType").value;
+    r.remark=document.getElementById("eRemark").value.trim();
+    await put("records",r);
+    closeSheet();
+    toast("已修改");
+    if(lastSearch) lastSearch();
+    refreshSummary();
+  };
+  document.getElementById("delRec").onclick=async()=>{
+    if(!confirm("删除这条记录？")) return;
+    await del("records",id);
+    closeSheet();
+    toast("已删除");
+    if(lastSearch) lastSearch();
+    refreshSummary();
+  };
 }
 
 /* ============ 汇总导出 ============ */
@@ -724,7 +843,7 @@ function rangeRecords(all){
   const s=document.getElementById("sStart").value;
   const e=document.getElementById("sEnd").value;
   if(!s||!e) return all;
-  return all.filter(r=>r.serviceDate>=s&&r.serviceDate<=e);
+  return all.filter(r=>{const a=recStart(r),b=recEnd(r);return !(b<s||a>e);});
 }
 async function refreshSummary(){
   const all=await getAll("records");
@@ -734,7 +853,8 @@ async function refreshSummary(){
     <div class="stat-card"><div class="stat-k">服务总次数</div><div class="stat-v">${list.length}</div></div>
     <div class="stat-card"><div class="stat-k">demo</div><div class="stat-v" style="color:var(--ios-blue)">${n("demo")}</div></div>
     <div class="stat-card"><div class="stat-k">培训</div><div class="stat-v" style="color:var(--ios-purple)">${n("培训")}</div></div>
-    <div class="stat-card"><div class="stat-k">售后</div><div class="stat-v" style="color:var(--ios-orange)">${n("售后")}</div></div>`;
+    <div class="stat-card"><div class="stat-k">售后</div><div class="stat-v" style="color:var(--ios-orange)">${n("售后")}</div></div>
+    <div class="stat-card"><div class="stat-k">交流</div><div class="stat-v" style="color:#1a8f45">${n("交流")}</div></div>`;
 
   const map={};
   list.forEach(r=>{const k=r.customerName||"（已删除）";map[k]=(map[k]||0)+1;});
@@ -760,17 +880,17 @@ function downloadCsv(filename,rows){
   downloadText(filename,csv,"text/csv");
 }
 function recRow(r){
-  return [r.serviceDate,r.customerName,r.projectNo,(r.deviceTypes||[]).join("、"),r.serviceType,r.remark];
+  return [dateLabel(r),r.customerName,r.projectNo,(r.deviceTypes||[]).join("、"),r.serviceType,r.remark];
 }
 
 async function exportRangeText(){
   const all=await getAll("records");
-  const list=rangeRecords(all).slice().sort((a,b)=>b.serviceDate.localeCompare(a.serviceDate));
+  const list=rangeRecords(all).slice().sort((a,b)=>recEnd(b).localeCompare(recEnd(a)));
   if(!list.length){alert("该区间没有记录");return;}
   const n=t=>list.filter(r=>r.serviceType===t).length;
   const s=document.getElementById("sStart").value, e=document.getElementById("sEnd").value;
   let t="客户服务记录汇总\n";
-  t+=`区间：${s} 至 ${e}\n总次数：${list.length}　demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}\n`;
+  t+=`区间：${s} 至 ${e}\n总次数：${list.length}　demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}　交流：${n("交流")}\n`;
   t+="\n---- 明细 ----\n";
   list.forEach((r,i)=>{
     t+=`${i+1}. ${r.customerName}${r.projectNo?"（"+r.projectNo+"）":""}　${r.serviceType}\n`;
@@ -793,16 +913,16 @@ async function expCustExport(kind){
   const c=await resolveCustomer(q);
   if(!c){alert("没有找到匹配的客户");return;}
   const all=await getAll("records");
-  const list=all.filter(r=>r.customerId===c.id).slice().sort((a,b)=>b.serviceDate.localeCompare(a.serviceDate));
+  const list=all.filter(r=>r.customerId===c.id).slice().sort((a,b)=>recEnd(b).localeCompare(recEnd(a)));
   if(!list.length){alert(`客户「${c.name}」暂无服务记录`);return;}
   const n=t=>list.filter(r=>r.serviceType===t).length;
   if(kind==="txt"){
     let t=`客户服务档案 · ${c.name}\n`;
     t+=`项目号：${c.projectNo||"—"}　设备：${(c.deviceTypes||[]).join("、")||"—"}\n`;
     t+=`地点：${c.location||"—"}\n记录总数：${list.length}\n`;
-    t+=`demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}\n\n---- 服务记录 ----\n`;
+    t+=`demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}　交流：${n("交流")}\n\n---- 服务记录 ----\n`;
     list.forEach((r,i)=>{
-      t+=`${i+1}. ${r.serviceDate}　${r.serviceType}\n`;
+      t+=`${i+1}. ${dateLabel(r)}　${r.serviceType}\n`;
       if(r.remark) t+=`   备注：${r.remark.replace(/\n/g," ")}\n`;
     });
     downloadText(`客户档案_${c.name}.txt`,t);
@@ -821,7 +941,7 @@ async function exportCustomerList(){
     const n=ty=>list.filter(r=>r.serviceType===ty).length;
     t+=`${i+1}. ${c.name}${c.projectNo?"（"+c.projectNo+"）":""}\n`;
     t+=`   地点：${c.location||"—"}　设备：${(c.deviceTypes||[]).join("、")||"—"}\n`;
-    t+=`   记录 ${list.length} 次（demo ${n("demo")}｜培训 ${n("培训")}｜售后 ${n("售后")}）\n`;
+    t+=`   记录 ${list.length} 次（demo ${n("demo")}｜培训 ${n("培训")}｜售后 ${n("售后")}｜交流 ${n("交流")}）\n`;
   });
   downloadText(`客户清单_${todayStr()}.txt`,t);
 }
@@ -831,7 +951,7 @@ async function backupAll(){
   const payload={
     app:"服务台账",
     schemaVersion:3,
-    appVersion:"1.4.1",
+    appVersion:"1.4.2",
     customers:await getAll("customers"),
     records:await getAll("records"),
     deviceTypes:await getAll("deviceTypes")
@@ -904,7 +1024,8 @@ function normalizeType(v){
   if(!t) return "demo";
   if(l.includes("demo")||t.includes("演示")) return "demo";
   if(t.includes("培训")||l.includes("train")||t.includes("培训")) return "培训";
-  if(t.includes("售后")||t.includes("维修")||l.includes("after")||l.includes("repair")||l.includes("service")) return "售后";
+  if(t.includes("售后")||t.includes("维修")||l.includes("after")||l.includes("repair")) return "售后";
+  if(t.includes("交流")||t.includes("沟通")||t.includes("会议")||l.includes("meet")||l.includes("commun")) return "交流";
   return t;   // 未知类型保留原文，不丢信息
 }
 
@@ -994,6 +1115,7 @@ function importFromFile(f){
           location:toText(pick(r,["location","地址","地点"],"")),
           deviceTypes:toDeviceArray(r),
           serviceDate:date,
+          serviceDateEnd:normalizeDate(pick(r,["serviceDateEnd","endDate","dateEnd","结束日期"],""))||date,
           serviceType:normalizeType(pick(r,["serviceType","type","kind","服务类型","类型"],"demo")),
           remark:toText(pick(r,["remark","note","content","desc","description","problem","备注","问题","描述"],"")),
           createTime:pick(r,["createTime","createdAt","time","created"],new Date().toISOString())
@@ -1066,6 +1188,7 @@ document.getElementById("importJsonFile").onchange=function(){
   bindCombo("expSingleCustInput","expSingleCustList",null);
   document.getElementById("recDate").value=todayStr();
   document.getElementById("searchDate").value=todayStr();
+  document.getElementById("custCount").style.display="block";
   setWeek();
   if("serviceWorker" in navigator){
     navigator.serviceWorker.register("./service-worker.js").catch(()=>{});
