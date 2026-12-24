@@ -34,6 +34,13 @@ h1{font-size:30px;font-weight:700;letter-spacing:-0.5px;}
 .count-badge{display:none;flex:none;background:#fff;border:0.5px solid var(--ios-sep);color:var(--ios-secondary);font-size:13px;padding:5px 11px;border-radius:12px;white-space:nowrap;}
 .count-badge b{color:var(--ios-text);font-size:17px;font-weight:600;margin-right:2px;}
 .tag-green{background:#e6f9ec;color:#1a8f45;}
+.tag-cyan{background:#e0f7fa;color:#00838f;}
+.proj-chip{display:inline-flex;align-items:center;gap:5px;background:#e8f0fe;color:#007aff;border-radius:7px;padding:3px 8px;font-size:12px;margin:2px 4px 2px 0;}
+.proj-chip button{border:0;background:transparent;color:#007aff;font-size:14px;line-height:1;padding:0;cursor:pointer;}
+.search-input-wrap{position:relative;}
+.search-input-wrap input{padding-left:36px;}
+.search-input-wrap::before{content:"";position:absolute;left:12px;top:50%;width:15px;height:15px;border:1.8px solid var(--ios-secondary);border-radius:50%;transform:translateY(-50%);pointer-events:none;}
+.search-input-wrap::after{content:"";position:absolute;left:25px;top:calc(50% + 5px);width:6px;height:1.8px;background:var(--ios-secondary);transform:rotate(45deg);border-radius:1px;pointer-events:none;}
 .container{padding:16px;}
 .card{background:var(--ios-card);border-radius:var(--radius);overflow:hidden;margin-bottom:14px;}
 .row{padding:13px 16px;border-bottom:0.5px solid var(--ios-sep);display:flex;align-items:center;justify-content:space-between;gap:10px;}
@@ -95,6 +102,11 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
   <!-- ===== 客户管理 ===== -->
   <div id="pageCustomer" class="page active">
     <div class="card">
+      <div class="row" style="display:block">
+        <div class="search-input-wrap">
+          <input id="customerSearch" placeholder="搜索客户名称、项目号、地点或设备" autocomplete="off">
+        </div>
+      </div>
       <div class="row"><button class="btn btn-text" id="btnAddCustomer" style="width:100%;text-align:left;padding:0">＋ 新建客户</button></div>
       <div class="row"><button class="btn btn-text" id="btnManageType" style="width:100%;text-align:left;padding:0">管理设备类型</button></div>
       <div class="row"><button class="btn btn-text" id="btnExportCustomer" style="width:100%;text-align:left;padding:0">导出客户清单（文本）</button></div>
@@ -130,6 +142,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
           <label style="font-size:15px"><input type="radio" name="st" value="培训"> 培训</label>
           <label style="font-size:15px"><input type="radio" name="st" value="售后"> 售后</label>
           <label style="font-size:15px"><input type="radio" name="st" value="交流"> 交流</label>
+          <label style="font-size:15px"><input type="radio" name="st" value="安调"> 安调</label>
         </div>
       </div>
       <div class="row" style="display:block">
@@ -225,7 +238,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
       </div>
     </div>
     <div class="small">按客户导出的是该客户全部历史记录，不受上方区间限制。数据存在本机浏览器，请定期备份 JSON。</div>
-    <div class="small" style="text-align:center;opacity:.6" id="verInfo">版本 v1.4.2</div>
+    <div class="small" style="text-align:center;opacity:.6" id="verInfo">版本 v1.4.3</div>
   </div>
 </div>
 
@@ -275,6 +288,24 @@ function openDB(){
 }
 function store(name,mode){return db.transaction(name,mode||"readwrite").objectStore(name);}
 function genId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+function splitProjectText(v){
+  if(v==null) return [];
+  if(Array.isArray(v)) return v.flatMap(x=>splitProjectText(x));
+  if(v==null||typeof v==="object") return [];
+  return String(v).split(/[,，;；、\/|\n\r]+/).map(x=>x.trim()).filter(Boolean);
+}
+function projectList(c){
+  if(!c) return [];
+  let arr=[];
+  if(Array.isArray(c.projectNos)&&c.projectNos.length) arr=c.projectNos;
+  else if(Array.isArray(c.projectNoList)&&c.projectNoList.length) arr=c.projectNoList;
+  else arr=splitProjectText(c.projectNo);
+  const out=[];
+  arr.forEach(x=>{const t=String(x??"").trim();if(t&&!out.includes(t))out.push(t);});
+  return out;
+}
+function projectText(c){return projectList(c).join("、");}
+let customerKeyword="";
 function getAll(name){
   return new Promise(r=>{
     const arr=[];
@@ -325,19 +356,30 @@ async function renderCustomerList(){
   if(badge) badge.innerHTML=`<b>${custs.length}</b>家客户`;
   const wrap=document.getElementById("customerList");
   wrap.innerHTML="";
+  const kw=customerKeyword.trim().toLowerCase();
+  const shown=custs.filter(c=>{
+    if(!kw) return true;
+    return [c.name,projectText(c),c.location,(c.deviceTypes||[]).join("、")]
+      .join(" ").toLowerCase().includes(kw);
+  });
   if(custs.length===0){
     wrap.innerHTML='<div class="card"><div class="row"><span class="muted">还没有客户，点上面「新建客户」</span></div></div>';
+    return;
   }
-  for(const c of custs){
+  if(shown.length===0){
+    wrap.innerHTML='<div class="card"><div class="row"><span class="muted">没有匹配的客户</span></div></div>';
+    return;
+  }
+  for(const c of shown){
     const cnt=recs.filter(r=>r.customerId===c.id).length;
     const div=document.createElement("div");
     div.className="card";
     div.innerHTML=`
       <div class="row" style="align-items:flex-start">
         <div style="flex:1;min-width:0">
-          <div style="font-weight:600;font-size:16px">
-            ${esc(c.name)}
-            ${c.projectNo?`<span class="tag">${esc(c.projectNo)}</span>`:""}
+          <div style="font-weight:600;font-size:16px;display:flex;align-items:center;flex-wrap:wrap;gap:4px">
+            <span>${esc(c.name)}</span>
+            ${projectList(c).map(pn=>`<span class="tag">${esc(pn)}</span>`).join("")}
             ${c.location?`<span style="color:var(--ios-secondary);font-size:13px;font-weight:400">${esc(c.location)}</span>`:""}
           </div>
           <div class="muted" style="font-size:14px;margin-top:4px">${esc((c.deviceTypes||[]).join("、")||"未填设备类型")}</div>
@@ -363,15 +405,26 @@ async function delCustomer(id){
   renderCustomerList();
 }
 
+let projectSelected=[];
 async function showCustomerForm(editId=null){
   const types=await getAll("deviceTypes");
   const cust=editId?(await getAll("customers")).find(x=>x.id===editId):null;
   chipSelected=(cust?.deviceTypes||[]).slice();
+  projectSelected=projectList(cust);
   const body=`
     <div style="margin-bottom:12px;font-weight:600;font-size:17px">${editId?"编辑客户":"新建客户"}</div>
     <div class="card">
       <div class="row"><label class="row-label">名称</label><div class="row-body"><input id="cName" value="${esc(cust?.name||"")}" placeholder="必填"></div></div>
-      <div class="row"><label class="row-label">项目号</label><div class="row-body"><input id="cProj" value="${esc(cust?.projectNo||"")}" placeholder="如 PJ-2026-018"></div></div>
+      <div class="row" style="display:block">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span class="muted" style="font-size:13px">项目号（可添加多个）</span>
+          <button class="btn btn-text btn-sm" id="addProjBtn">添加</button>
+        </div>
+        <div class="row-body" style="margin-bottom:8px">
+          <input id="cProjInput" placeholder="输入项目号后点添加，也可逗号分隔批量粘贴">
+        </div>
+        <div class="flex-row" id="projChipWrap"></div>
+      </div>
       <div class="row"><label class="row-label">地点</label><div class="row-body"><input id="cLoc" value="${esc(cust?.location||"")}" placeholder="如 苏州工业园区"></div></div>
       <div class="row" style="display:block">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -386,13 +439,32 @@ async function showCustomerForm(editId=null){
     <button class="btn btn-text" onclick="closeSheet()">取消</button>`;
   openSheet(body);
   renderChips(types);
+  renderProjectChips();
+
+  const addProjects=()=>{
+    const inp=document.getElementById("cProjInput");
+    splitProjectText(inp.value).forEach(pn=>{
+      if(!projectSelected.includes(pn)) projectSelected.push(pn);
+    });
+    inp.value="";
+    renderProjectChips();
+  };
+  document.getElementById("addProjBtn").onclick=addProjects;
+  document.getElementById("cProjInput").addEventListener("keydown",e=>{
+    if(e.key==="Enter"){e.preventDefault();addProjects();}
+  });
   document.getElementById("saveCust").onclick=async()=>{
     const name=document.getElementById("cName").value.trim();
     if(!name){alert("客户名称必填");return;}
+    const inp=document.getElementById("cProjInput");
+    splitProjectText(inp.value).forEach(pn=>{
+      if(!projectSelected.includes(pn)) projectSelected.push(pn);
+    });
     const obj={
       id:cust?.id||genId(),
       name,
-      projectNo:document.getElementById("cProj").value.trim(),
+      projectNos:projectSelected.slice(),
+      projectNo:projectSelected.join("、"),
       location:document.getElementById("cLoc").value.trim(),
       deviceTypes:chipSelected.slice()
     };
@@ -401,6 +473,17 @@ async function showCustomerForm(editId=null){
     closeSheet();
     renderCustomerList();
   };
+}
+
+function renderProjectChips(){
+  const wrap=document.getElementById("projChipWrap");
+  if(!wrap) return;
+  wrap.innerHTML=projectSelected.length
+    ? projectSelected.map((pn,i)=>`<span class="proj-chip">${esc(pn)}<button type="button" data-i="${i}" aria-label="删除项目号">×</button></span>`).join("")
+    : '<span class="muted" style="font-size:13px">暂无项目号</span>';
+  wrap.querySelectorAll("button[data-i]").forEach(b=>{
+    b.onclick=()=>{projectSelected.splice(Number(b.dataset.i),1);renderProjectChips();};
+  });
 }
 
 function renderChips(types){
@@ -521,7 +604,7 @@ async function matchCustomers(keyword){
   if(!k) return cs;
   return cs.filter(c=>
     (c.name||"").toLowerCase().includes(k)||
-    (c.projectNo||"").toLowerCase().includes(k)||
+    projectText(c).toLowerCase().includes(k)||
     (c.location||"").toLowerCase().includes(k)||
     (c.deviceTypes||[]).join("、").toLowerCase().includes(k)
   );
@@ -535,7 +618,7 @@ function renderComboList(listEl,list,onPick){
   listEl.innerHTML=list.map(c=>`
     <div class="combo-item" data-id="${c.id}">
       <div class="combo-name">${esc(c.name)}</div>
-      <div class="combo-sub">${esc(c.projectNo||"无项目号")}${c.location?" · "+esc(c.location):""}${(c.deviceTypes||[]).length?" · "+esc(c.deviceTypes.join("、")):""}</div>
+      <div class="combo-sub">${esc(projectText(c)||"无项目号")}${c.location?" · "+esc(c.location):""}${(c.deviceTypes||[]).length?" · "+esc(c.deviceTypes.join("、")):""}</div>
     </div>`).join("");
   listEl.classList.add("on");
   listEl.querySelectorAll(".combo-item").forEach(el=>{
@@ -582,7 +665,7 @@ let recCustomerId="";
 function showRecCustInfo(c){
   const box=document.getElementById("recCustInfo");
   if(!c){box.textContent="选择客户后显示项目号与设备";return;}
-  box.innerHTML=`项目号：${esc(c.projectNo||"—")}　地点：${esc(c.location||"—")}<br>设备：${esc((c.deviceTypes||[]).join("、")||"—")}`;
+  box.innerHTML=`项目号：${esc(projectText(c)||"—")}　地点：${esc(c.location||"—")}<br>设备：${esc((c.deviceTypes||[]).join("、")||"—")}`;
 }
 
 /* 记录实际覆盖的起止日期 */
@@ -621,7 +704,8 @@ async function saveRecord(){
     id:genId(),
     customerId:cid,
     customerName:c?c.name:"",
-    projectNo:c?c.projectNo:"",
+    projectNos:c?projectList(c):[],
+    projectNo:c?projectText(c):"",
     location:c?c.location:"",
     deviceTypes:c?(c.deviceTypes||[]):[],
     serviceDate:dates[0],
@@ -672,11 +756,11 @@ async function resolveCustomer(q){
   q=(q||"").trim().toLowerCase();
   if(!q) return null;
   const cs=await getAll("customers");
-  const exact=cs.find(c=>(c.name||"").toLowerCase()===q||(c.projectNo||"").toLowerCase()===q);
+  const exact=cs.find(c=>(c.name||"").toLowerCase()===q||projectList(c).some(x=>x.toLowerCase()===q));
   if(exact) return exact;
   return cs.find(c=>
     (c.name||"").toLowerCase().includes(q)||
-    (c.projectNo||"").toLowerCase().includes(q)||
+    projectText(c).toLowerCase().includes(q)||
     (c.location||"").toLowerCase().includes(q)
   )||null;
 }
@@ -713,7 +797,8 @@ async function searchByKey(){
   renderSearchResult(all.filter(r=>
     (r.remark||"").toLowerCase().includes(k)||
     (r.customerName||"").toLowerCase().includes(k)||
-    (r.projectNo||"").toLowerCase().includes(k)
+    (r.projectNo||"").toLowerCase().includes(k)||
+    (Array.isArray(r.projectNos)?r.projectNos.join("、"):"").toLowerCase().includes(k)
   ),"没有匹配的记录");
 }
 
@@ -745,7 +830,7 @@ function renderSearchResult(list,emptyText){
 }
 
 function typeClass(t){
-  return t==="培训"?"tag-purple":t==="售后"?"tag-orange":t==="交流"?"tag-green":"";
+  return t==="培训"?"tag-purple":t==="售后"?"tag-orange":t==="交流"?"tag-green":t==="安调"?"tag-cyan":"";
 }
 
 /* ===== 修改记录 ===== */
@@ -754,9 +839,9 @@ async function showRecordEdit(id){
   const r=all.find(x=>x.id===id);
   if(!r) return;
   const custs=await getAll("customers");
-  const types=["demo","培训","售后","交流"];
+  const types=["demo","培训","售后","交流","安调"];
   const cur=r.serviceType||"demo";
-  const opts=custs.map(c=>`<option value="${c.id}" ${c.id===r.customerId?"selected":""}>${esc(c.name)}${c.projectNo?"（"+esc(c.projectNo)+"）":""}</option>`).join("");
+  const opts=custs.map(c=>`<option value="${c.id}" ${c.id===r.customerId?"selected":""}>${esc(c.name)}${projectText(c)?"（"+esc(projectText(c))+"）":""}</option>`).join("");
   const body=`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
       <div style="font-weight:600;font-size:17px">修改记录</div>
@@ -791,7 +876,8 @@ async function showRecordEdit(id){
     const c=custs.find(x=>x.id===cid);
     r.customerId=cid;
     r.customerName=c?c.name:"";
-    r.projectNo=c?c.projectNo:"";
+    r.projectNos=c?projectList(c):[];
+    r.projectNo=c?projectText(c):"";
     r.location=c?c.location:"";
     r.deviceTypes=c?(c.deviceTypes||[]):[];
     const ne=document.getElementById("eDateEnd").value;
@@ -854,7 +940,8 @@ async function refreshSummary(){
     <div class="stat-card"><div class="stat-k">demo</div><div class="stat-v" style="color:var(--ios-blue)">${n("demo")}</div></div>
     <div class="stat-card"><div class="stat-k">培训</div><div class="stat-v" style="color:var(--ios-purple)">${n("培训")}</div></div>
     <div class="stat-card"><div class="stat-k">售后</div><div class="stat-v" style="color:var(--ios-orange)">${n("售后")}</div></div>
-    <div class="stat-card"><div class="stat-k">交流</div><div class="stat-v" style="color:#1a8f45">${n("交流")}</div></div>`;
+    <div class="stat-card"><div class="stat-k">交流</div><div class="stat-v" style="color:#1a8f45">${n("交流")}</div></div>
+    <div class="stat-card"><div class="stat-k">安调</div><div class="stat-v" style="color:#00838f">${n("安调")}</div></div>`;
 
   const map={};
   list.forEach(r=>{const k=r.customerName||"（已删除）";map[k]=(map[k]||0)+1;});
@@ -890,7 +977,7 @@ async function exportRangeText(){
   const n=t=>list.filter(r=>r.serviceType===t).length;
   const s=document.getElementById("sStart").value, e=document.getElementById("sEnd").value;
   let t="客户服务记录汇总\n";
-  t+=`区间：${s} 至 ${e}\n总次数：${list.length}　demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}　交流：${n("交流")}\n`;
+  t+=`区间：${s} 至 ${e}\n总次数：${list.length}　demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}　交流：${n("交流")}　安调：${n("安调")}\n`;
   t+="\n---- 明细 ----\n";
   list.forEach((r,i)=>{
     t+=`${i+1}. ${r.customerName}${r.projectNo?"（"+r.projectNo+"）":""}　${r.serviceType}\n`;
@@ -918,9 +1005,9 @@ async function expCustExport(kind){
   const n=t=>list.filter(r=>r.serviceType===t).length;
   if(kind==="txt"){
     let t=`客户服务档案 · ${c.name}\n`;
-    t+=`项目号：${c.projectNo||"—"}　设备：${(c.deviceTypes||[]).join("、")||"—"}\n`;
+    t+=`项目号：${projectText(c)||"—"}　设备：${(c.deviceTypes||[]).join("、")||"—"}\n`;
     t+=`地点：${c.location||"—"}\n记录总数：${list.length}\n`;
-    t+=`demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}　交流：${n("交流")}\n\n---- 服务记录 ----\n`;
+    t+=`demo：${n("demo")}　培训：${n("培训")}　售后：${n("售后")}　交流：${n("交流")}　安调：${n("安调")}\n\n---- 服务记录 ----\n`;
     list.forEach((r,i)=>{
       t+=`${i+1}. ${dateLabel(r)}　${r.serviceType}\n`;
       if(r.remark) t+=`   备注：${r.remark.replace(/\n/g," ")}\n`;
@@ -933,15 +1020,12 @@ async function expCustExport(kind){
 
 async function exportCustomerList(){
   const custs=await getAll("customers");
-  const recs=await getAll("records");
   if(!custs.length){alert("还没有客户");return;}
   let t="客户信息清单\n\n";
   custs.forEach((c,i)=>{
-    const list=recs.filter(r=>r.customerId===c.id);
-    const n=ty=>list.filter(r=>r.serviceType===ty).length;
-    t+=`${i+1}. ${c.name}${c.projectNo?"（"+c.projectNo+"）":""}\n`;
-    t+=`   地点：${c.location||"—"}　设备：${(c.deviceTypes||[]).join("、")||"—"}\n`;
-    t+=`   记录 ${list.length} 次（demo ${n("demo")}｜培训 ${n("培训")}｜售后 ${n("售后")}｜交流 ${n("交流")}）\n`;
+    t+=`${i+1}. ${c.name}\n`;
+    t+=`   项目号：${projectText(c)||"—"}\n`;
+    t+=`   设备：${(c.deviceTypes||[]).join("、")||"—"}\n`;
   });
   downloadText(`客户清单_${todayStr()}.txt`,t);
 }
@@ -950,8 +1034,8 @@ async function exportCustomerList(){
 async function backupAll(){
   const payload={
     app:"服务台账",
-    schemaVersion:3,
-    appVersion:"1.4.2",
+    schemaVersion:4,
+    appVersion:"1.4.3",
     customers:await getAll("customers"),
     records:await getAll("records"),
     deviceTypes:await getAll("deviceTypes")
@@ -1026,6 +1110,7 @@ function normalizeType(v){
   if(t.includes("培训")||l.includes("train")||t.includes("培训")) return "培训";
   if(t.includes("售后")||t.includes("维修")||l.includes("after")||l.includes("repair")) return "售后";
   if(t.includes("交流")||t.includes("沟通")||t.includes("会议")||l.includes("meet")||l.includes("commun")) return "交流";
+  if(t.includes("安调")||t.includes("安装调试")||t.includes("安装调试")||l.includes("commission")||l.includes("installation")) return "安调";
   return t;   // 未知类型保留原文，不丢信息
 }
 
@@ -1080,10 +1165,12 @@ function importFromFile(f){
         const obj={
           id:newId,
           name,
-          projectNo:toText(pick(c,["projectNo","project","projNo","项目号","项目编号","项目"],"")),
+          projectNos:splitProjectText(pick(c,["projectNos","projectNoList","projects","项目号列表","项目编号列表","projectNo","project","projNo","项目号","项目编号","项目"],"")),
+          projectNo:"",
           location:toText(pick(c,["location","loc","address","city","地点","地址","地区"],"")),
           deviceTypes:toDeviceArray(c)
         };
+        obj.projectNo=projectText(obj);
         await put("customers",obj);
         idMap[String(oldId)]=newId;
         nameMap[name]=newId;
@@ -1111,7 +1198,8 @@ function importFromFile(f){
           id:pick(r,["id","recordId","_id","key"],"") ? String(pick(r,["id","recordId","_id","key"])) : genId(),
           customerId:cid,
           customerName:cname||(existingCust.find(c=>c.id===cid)||{}).name||"",
-          projectNo:toText(pick(r,["projectNo","project","项目号"],"")),
+          projectNos:splitProjectText(pick(r,["projectNos","projectNoList","projects","项目号列表","项目编号列表","projectNo","project","项目号"],"")),
+          projectNo:"",
           location:toText(pick(r,["location","地址","地点"],"")),
           deviceTypes:toDeviceArray(r),
           serviceDate:date,
@@ -1120,6 +1208,7 @@ function importFromFile(f){
           remark:toText(pick(r,["remark","note","content","desc","description","problem","备注","问题","描述"],"")),
           createTime:pick(r,["createTime","createdAt","time","created"],new Date().toISOString())
         };
+        obj.projectNo=projectText(obj);
         await put("records",obj);
         okR++;
       }
@@ -1155,6 +1244,10 @@ function importFromFile(f){
 
 /* ============ 事件绑定 ============ */
 document.getElementById("btnAddCustomer").onclick=()=>showCustomerForm();
+document.getElementById("customerSearch").addEventListener("input",e=>{
+  customerKeyword=e.target.value;
+  renderCustomerList();
+});
 document.getElementById("btnManageType").onclick=()=>showTypeManage();
 document.getElementById("btnExportCustomer").onclick=exportCustomerList;
 document.getElementById("btnSaveRecord").onclick=saveRecord;
