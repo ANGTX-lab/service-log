@@ -88,6 +88,12 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
 .combo-sub{font-size:12px;color:var(--ios-secondary);margin-top:2px;}
 .combo-empty{padding:14px;color:var(--ios-secondary);font-size:14px;text-align:center;}
 .small{font-size:12px;color:var(--ios-secondary);line-height:1.5;padding:8px 4px;}
+#customerList{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;}
+#customerList>.card:not(.customer-row){width:100%;margin-bottom:0;}
+#customerList .search-customer-card{margin-bottom:10px;}
+.customer-row{width:auto;max-width:100%;margin:0;padding:10px 15px;border-radius:999px;cursor:pointer;transition:transform .12s ease,background .12s ease;}
+.customer-row:active{transform:scale(.97);background:#e5e5ea;}
+.customer-name{display:block;font-size:15px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100vw - 64px);}
 </style>
 </head>
 <body>
@@ -238,7 +244,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.45;}
       </div>
     </div>
     <div class="small">按客户导出的是该客户全部历史记录，不受上方区间限制。数据存在本机浏览器，请定期备份 JSON。</div>
-    <div class="small" style="text-align:center;opacity:.6" id="verInfo">版本 v1.4.3</div>
+    <div class="small" style="text-align:center;opacity:.6" id="verInfo">版本 v1.4.6</div>
   </div>
 </div>
 
@@ -359,7 +365,7 @@ async function renderCustomerList(){
   const kw=customerKeyword.trim().toLowerCase();
   const shown=custs.filter(c=>{
     if(!kw) return true;
-    return [c.name,projectText(c),c.location,(c.deviceTypes||[]).join("、")]
+    return [c.name,projectText(c),c.location,(c.deviceTypes||[]).join("、"),c.remark||""]
       .join(" ").toLowerCase().includes(kw);
   });
   if(custs.length===0){
@@ -371,29 +377,35 @@ async function renderCustomerList(){
     return;
   }
   for(const c of shown){
-    const cnt=recs.filter(r=>r.customerId===c.id).length;
     const div=document.createElement("div");
-    div.className="card";
-    div.innerHTML=`
-      <div class="row" style="align-items:flex-start">
-        <div style="flex:1;min-width:0">
-          <div style="font-weight:600;font-size:16px;display:flex;align-items:center;flex-wrap:wrap;gap:4px">
-            <span>${esc(c.name)}</span>
-            ${projectList(c).map(pn=>`<span class="tag">${esc(pn)}</span>`).join("")}
-            ${c.location?`<span style="color:var(--ios-secondary);font-size:13px;font-weight:400">${esc(c.location)}</span>`:""}
+    if(kw){
+      div.className="card search-customer-card";
+      div.innerHTML=`
+        <div class="row" style="align-items:flex-start">
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:600;font-size:16px;margin-bottom:6px">${esc(c.name)}</div>
+            <div class="muted" style="font-size:14px;line-height:1.6">
+              项目号：${esc(projectText(c)||"—")}<br>
+              地点：${esc(c.location||"—")}<br>
+              设备：${esc((c.deviceTypes||[]).join("、")||"—")}
+              ${c.remark?`<br>备注：${esc(c.remark)}`:""}
+            </div>
           </div>
-          <div class="muted" style="font-size:14px;margin-top:4px">${esc((c.deviceTypes||[]).join("、")||"未填设备类型")}</div>
-          <div class="muted" style="font-size:12px;margin-top:2px">服务记录 ${cnt} 条</div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:2px;flex:none">
-          <button class="btn btn-text btn-sm edit-cust" data-id="${c.id}">编辑</button>
-          <button class="btn btn-danger btn-sm del-cust" data-id="${c.id}">删除</button>
-        </div>
-      </div>`;
+          <div style="display:flex;flex-direction:column;gap:2px;flex:none">
+            <button class="btn btn-text btn-sm edit-cust" data-id="${c.id}">编辑</button>
+            <button class="btn btn-danger btn-sm del-cust" data-id="${c.id}">删除</button>
+          </div>
+        </div>`;
+      div.querySelector(".edit-cust").onclick=e=>{e.stopPropagation();showCustomerForm(c.id);};
+      div.querySelector(".del-cust").onclick=e=>{e.stopPropagation();delCustomer(c.id);};
+    }else{
+      div.className="card customer-row";
+      div.title=c.name;
+      div.innerHTML=`<span class="customer-name">${esc(c.name)}</span>`;
+      div.onclick=()=>showCustomerDetail(c.id);
+    }
     wrap.appendChild(div);
   }
-  wrap.querySelectorAll(".edit-cust").forEach(b=>b.onclick=()=>showCustomerForm(b.dataset.id));
-  wrap.querySelectorAll(".del-cust").forEach(b=>b.onclick=()=>delCustomer(b.dataset.id));
 }
 
 async function delCustomer(id){
@@ -402,7 +414,30 @@ async function delCustomer(id){
   if(!confirm(`删除客户「${c.name}」？\n该客户的服务记录会保留，但不再关联客户。`)) return;
   await del("customers",id);
   await refreshCustOptions();
+  closeSheet();
   renderCustomerList();
+}
+
+async function showCustomerDetail(id){
+  const c=(await getAll("customers")).find(x=>x.id===id);
+  if(!c) return;
+  const body=`
+    <div style="margin-bottom:12px;font-weight:600;font-size:17px">客户详情</div>
+    <div class="card">
+      <div class="row"><label class="row-label">名称</label><div class="row-body">${esc(c.name)}</div></div>
+      <div class="row"><label class="row-label">项目号</label><div class="row-body">${esc(projectText(c)||"—")}</div></div>
+      <div class="row"><label class="row-label">地点</label><div class="row-body">${esc(c.location||"—")}</div></div>
+      <div class="row"><label class="row-label">设备</label><div class="row-body">${esc((c.deviceTypes||[]).join("、")||"—")}</div></div>
+      <div class="row" style="align-items:flex-start"><label class="row-label">备注</label><div class="row-body" style="white-space:pre-wrap;word-break:break-word">${esc(c.remark||"—")}</div></div>
+    </div>
+    <button class="btn btn-primary" id="detailEdit">编辑客户</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-danger" id="detailDelete">删除客户</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-text" onclick="closeSheet()">关闭</button>`;
+  openSheet(body);
+  document.getElementById("detailEdit").onclick=()=>showCustomerForm(id);
+  document.getElementById("detailDelete").onclick=()=>delCustomer(id);
 }
 
 let projectSelected=[];
@@ -426,6 +461,10 @@ async function showCustomerForm(editId=null){
         <div class="flex-row" id="projChipWrap"></div>
       </div>
       <div class="row"><label class="row-label">地点</label><div class="row-body"><input id="cLoc" value="${esc(cust?.location||"")}" placeholder="如 苏州工业园区"></div></div>
+      <div class="row" style="display:block">
+        <div class="muted" style="font-size:13px;margin-bottom:6px">备注</div>
+        <textarea id="cRemark" placeholder="客户背景、联系人、注意事项等">${esc(cust?.remark||"")}</textarea>
+      </div>
       <div class="row" style="display:block">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
           <span class="muted" style="font-size:13px">设备类型（可多选）</span>
@@ -466,6 +505,7 @@ async function showCustomerForm(editId=null){
       projectNos:projectSelected.slice(),
       projectNo:projectSelected.join("、"),
       location:document.getElementById("cLoc").value.trim(),
+      remark:document.getElementById("cRemark").value.trim(),
       deviceTypes:chipSelected.slice()
     };
     await put("customers",obj);
@@ -1034,8 +1074,8 @@ async function exportCustomerList(){
 async function backupAll(){
   const payload={
     app:"服务台账",
-    schemaVersion:4,
-    appVersion:"1.4.3",
+    schemaVersion:5,
+    appVersion:"1.4.6",
     customers:await getAll("customers"),
     records:await getAll("records"),
     deviceTypes:await getAll("deviceTypes")
@@ -1168,6 +1208,7 @@ function importFromFile(f){
           projectNos:splitProjectText(pick(c,["projectNos","projectNoList","projects","项目号列表","项目编号列表","projectNo","project","projNo","项目号","项目编号","项目"],"")),
           projectNo:"",
           location:toText(pick(c,["location","loc","address","city","地点","地址","地区"],"")),
+          remark:toText(pick(c,["remark","note","notes","comment","comments","客户备注","备注","说明"],"")),
           deviceTypes:toDeviceArray(c)
         };
         obj.projectNo=projectText(obj);

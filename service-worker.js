@@ -1,4 +1,4 @@
-const CACHE = "service-log-v6";
+const CACHE = "service-log-v9";
 const ASSETS = [
   "./index.html",
   "./manifest.json",
